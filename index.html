@@ -110,7 +110,7 @@ alert:()=>{
   return `<h1>The forecast changed</h1>
 <div class="alert"><p><b>Snow is now expected on day ${i+1}, ${day(i)}</b></p><p>Between Gallup and Flagstaff, about ${snowTime()}</p><p>National Weather Service Winter Weather Advisory</p></div>
 <p>You decide what to do.</p>
-${canStop?`<button id="sooner">Stop in Gallup and cross next morning</button><p class="note">This may add a night to your trip.</p>`:''}
+${canStop?`<button class="alt" id="sooner">Stop in Gallup and cross next morning</button><p class="note">This may add a night to your trip.</p>`:''}
 <button class="alt" id="later">Leave a day later</button>
 <button class="alt" data-go="outlook">Keep my plan</button>`}
 };
