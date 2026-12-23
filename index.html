@@ -38,58 +38,74 @@ button.alt{background:transparent;color:var(--blue)}
 <div id="view" aria-live="polite"></div>
 </main>
 <script>
-const towns={effingham:['Effingham, IL',340],terre:['Terre Haute, IN',410],columbus:['Columbus, OH',660],wheeling:['Wheeling, WV',785]};
-const s={date:'2026-12-28',hours:7,n1:'effingham',n2:'columbus',wait:false};
+const START='Washington, DC', END='San Diego, CA';
+const towns=[['Roanoke, VA',240],['Knoxville, TN',500],['Nashville, TN',680],['Memphis, TN',890],['Little Rock, AR',1030],['Fort Smith, AR',1190],['Oklahoma City, OK',1370],['Amarillo, TX',1630],['Tucumcari, NM',1745],['Albuquerque, NM',1915],['Gallup, NM',2055],['Flagstaff, AZ',2240],['Phoenix, AZ',2385],['Yuma, AZ',2570],[END,2740]];
+const miles=Object.fromEntries(towns);
+const mountains=[[250,500,'Appalachian Mountains'],[2100,2300,'northern Arizona high country'],[2640,2700,'Laguna Mountains east of San Diego']];
+const s={date:'2026-12-28',hours:8,picks:[],wait:false};
 const view=document.getElementById('view');
 const day=i=>{const d=new Date((s.date||'2026-12-28')+'T12:00');d.setDate(d.getDate()+i+(s.wait?1:0));return d.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})};
 const hrs=mi=>Math.round(mi/60*2)/2;
-const options=(keys,sel)=>keys.map(k=>`<option value="${k}" ${k===sel?'selected':''}>${towns[k][0]}</option>`).join('');
+const reach=from=>towns.filter(t=>t[1]>from&&t[1]<=from+s.hours*60+30);
 const go=h=>{location.hash===('#'+h)?render():location.hash=h};
 
+function legs(){
+  const out=[];let from=START,at=0;
+  while(from!==END){
+    const r=reach(at), pick=s.picks[out.length];
+    const to=r.find(t=>t[0]===pick)||r[r.length-1];
+    out.push({from,to:to[0],a:at,b:to[1],choices:r});
+    from=to[0];at=to[1];
+  }
+  return out;
+}
+// Sample storm: snow in northern Arizona, 2 to 6 p.m. on the fifth day after the planned departure.
+const snowy=(l,i)=>i+(s.wait?1:0)===4&&l.b>2100&&l.a<2250&&8+Math.max(0,2100-l.a)/60>=13;
+
 function days(){
-  const a=towns[s.n1],b=towns[s.n2];
-  let last;
-  if(s.wait) last=['var(--ok)','Clear','No precipitation or fog expected, including the mountains in Pennsylvania and Maryland.'];
-  else if(s.n2==='wheeling') last=['var(--ok)','Clear while you cross','Cross the mountains in Pennsylvania and Maryland in the morning. Snow is expected there after 2 p.m.; you should be through by about noon.'];
-  else last=['var(--snow)','Snow in the mountains','Mountains in Pennsylvania and Maryland, about 2 to 6 p.m. National Weather Service Winter Weather Advisory.'];
-  return [
-    {from:'Kansas City, MO',to:a[0],mi:a[1],conf:'High',w:['var(--fog)','Morning fog','Near Columbia, MO, until about 10 a.m.']},
-    {from:a[0],to:b[0],mi:b[1]-a[1],conf:'Medium',w:['var(--rain)','Rain','Around Indianapolis in the afternoon.']},
-    {from:b[0],to:'Silver Spring, MD',mi:1065-b[1],conf:'Lower',w:last}
-  ];
+  return legs().map((l,i)=>{
+    const over=(x,y)=>l.a<y&&l.b>x;
+    const named=mountains.filter(m=>over(m[0],m[1])).map(m=>m[2]);
+    let w=['var(--ok)','Clear','No precipitation or fog expected.'];
+    if(snowy(l,i)) w=['var(--snow)','Snow in the mountains','Between Gallup and Flagstaff, about 2 to 6 p.m. National Weather Service Winter Weather Advisory.'];
+    else if(i<=3&&over(890,1030)) w=['var(--rain)','Rain','Between Memphis and Little Rock.'];
+    else if(i===0&&over(240,500)) w=['var(--fog)','Morning fog','In southwest Virginia until about 10 a.m.'];
+    return {...l,w,named,conf:i===0?'High':i<3?'Medium':'Lower'};
+  });
 }
 
 const screens={
 setup:()=>`<h1>Plan your drive</h1>
 <form id="f">
-<label>Start<input value="Kansas City, MO" readonly></label>
-<label>Destination<input value="Silver Spring, MD" readonly></label>
+<label>Start<input value="${START}" readonly></label>
+<label>Destination<input value="${END}" readonly></label>
 <label>Departure date<input type="date" id="date" value="${s.date}" required></label>
-<label>Driving hours per day<select id="hours">${[6,7,8,9].map(h=>`<option ${h===s.hours?'selected':''}>${h}</option>`).join('')}</select></label>
+<label>Driving hours per day<select id="hours">${[7,8,9,10].map(h=>`<option ${h===s.hours?'selected':''}>${h}</option>`).join('')}</select></label>
 <button>Suggest overnight stops</button>
 </form>
 <p class="note">This prototype uses one sample route.</p>`,
 stops:()=>`<h1>Where you’ll stop</h1>
-<label>First night<select id="n1">${options(['effingham','terre'],s.n1)}</select></label>
-<label>Second night<select id="n2">${options(['columbus','wheeling'],s.n2)}</select></label>
+${legs().slice(0,-1).map((l,i)=>`<label>Night ${i+1}<select data-night="${i}">${l.choices.filter(t=>t[0]!==END).map(t=>`<option ${t[0]===l.to?'selected':''}>${t[0]}</option>`).join('')}</select></label>`).join('')}
 <button data-go="outlook">See the weather</button>
 <button class="alt" data-go="setup">Back to trip details</button>`,
-outlook:()=>`<h1>Your three days</h1>
-${days().map((d,i)=>`<section class="day" style="--c:${d.w[0]}">
+outlook:()=>{const d=days();return `<h1>Your ${d.length} days</h1>
+${d.map((d,i)=>`<section class="day" style="--c:${d.w[0]}">
 <h2>Day ${i+1}, ${day(i)}</h2>
-<p>${d.from} to ${d.to}<br><span class="note">About ${hrs(d.mi)} hours of driving${hrs(d.mi)>s.hours?`, more than your ${s.hours}`:''}</span></p>
+<p>${d.from} to ${d.to}<br><span class="note">About ${hrs(d.b-d.a)} hours of driving</span></p>
 <p class="risk">${d.w[1]}</p><p>${d.w[2]}</p>
+${d.named.length?`<p>Mountains: ${d.named.join(', ')}</p>`:''}
 <p class="note">Forecast confidence: ${d.conf.toLowerCase()}</p></section>`).join('')}
 <button data-go="alert">Show a sample alert</button>
-<button class="alt" data-go="stops">Change stops</button>`,
+<button class="alt" data-go="stops">Change stops</button>`},
 alert:()=>{
-  if(s.wait||s.n2==='wheeling') return `<h1>No new alert</h1><p>Your current plan avoids the sample snow.</p>
+  const d=legs(), i=d.findIndex(snowy);
+  if(i<0) return `<h1>No new alert</h1><p>Your current plan avoids the sample snow.</p>
 <button data-go="outlook">Back to outlook</button><button class="alt" id="reset">Start the sample over</button>`;
+  const canStop=d[i].a<miles['Gallup, NM']&&reach(d[i].a).some(t=>t[0]==='Gallup, NM');
   return `<h1>The forecast changed</h1>
-<div class="alert"><p><b>Snow is now expected on day 3, ${day(2)}</b></p><p>Mountains in Pennsylvania and Maryland, about 2 to 6 p.m.</p><p>National Weather Service Winter Weather Advisory</p></div>
+<div class="alert"><p><b>Snow is now expected on day ${i+1}, ${day(i)}</b></p><p>Between Gallup and Flagstaff, about 2 to 6 p.m.</p><p>National Weather Service Winter Weather Advisory</p></div>
 <p>You decide what to do.</p>
-<button id="sooner">Stop in Wheeling and cross next morning</button>
-<p class="note">Day 2 becomes about ${hrs(785-towns[s.n1][1])} hours of driving.</p>
+${canStop?`<button id="sooner">Stop in Gallup and cross next morning</button><p class="note">This may add a night to your trip.</p>`:''}
 <button class="alt" id="later">Leave a day later</button>
 <button class="alt" data-go="outlook">Keep my plan</button>`}
 };
@@ -99,12 +115,15 @@ function render(){
   view.innerHTML=(screens[name]||screens.setup)();
   scrollTo(0,0);
 }
-view.addEventListener('submit',e=>{e.preventDefault();s.date=document.getElementById('date').value;s.hours=+document.getElementById('hours').value;s.wait=false;go('stops')});
-view.addEventListener('change',e=>{const id=e.target.id;if(id==='n1'||id==='n2')s[id]=e.target.value;if(id==='date')s.date=e.target.value;if(id==='hours')s.hours=+e.target.value});
+view.addEventListener('submit',e=>{e.preventDefault();s.date=document.getElementById('date').value;s.hours=+document.getElementById('hours').value;s.picks=[];s.wait=false;go('stops')});
+view.addEventListener('change',e=>{const t=e.target;
+  if(t.dataset.night){const n=+t.dataset.night;s.picks=legs().slice(0,n).map(l=>l.to).concat(t.value);render();view.querySelector(`[data-night="${n}"]`).focus()}
+  if(t.id==='date')s.date=t.value;
+  if(t.id==='hours'){s.hours=+t.value;s.picks=[]}});
 view.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
-  if(t.id==='sooner'){s.n2='wheeling';go('outlook')}
+  if(t.id==='sooner'){const d=legs(),i=d.findIndex(snowy);s.picks=d.slice(0,i).map(l=>l.to).concat('Gallup, NM');go('outlook')}
   else if(t.id==='later'){s.wait=true;go('outlook')}
-  else if(t.id==='reset'){s.n2='columbus';s.wait=false;go('setup')}
+  else if(t.id==='reset'){s.picks=[];s.wait=false;go('setup')}
   else if(t.dataset.go)go(t.dataset.go)});
 addEventListener('hashchange',render);
 render();
