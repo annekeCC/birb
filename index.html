@@ -49,25 +49,30 @@ const hrs=mi=>Math.round(mi/60*2)/2;
 const reach=from=>towns.filter(t=>t[1]>from&&t[1]<=from+s.hours*60+30);
 const go=h=>{location.hash===('#'+h)?render():location.hash=h};
 
-function legs(){
+function legs(picks=s.picks){
   const out=[];let from=START,at=0;
   while(from!==END){
-    const r=reach(at), pick=s.picks[out.length];
+    const r=reach(at), pick=picks[out.length];
     const to=r.find(t=>t[0]===pick)||r[r.length-1];
     out.push({from,to:to[0],a:at,b:to[1],choices:r});
     from=to[0];at=to[1];
   }
   return out;
 }
-// Sample storm: snow in northern Arizona, 2 to 6 p.m. on the fifth day after the planned departure.
-const snowy=(l,i)=>i+(s.wait?1:0)===4&&l.b>2100&&l.a<2250&&8+Math.max(0,2100-l.a)/60>=13;
+// Sample storm: four hours of snow in northern Arizona, timed to when the suggested plan gets there.
+// It stays put when the driver changes stops or leaves later, so those choices can avoid it.
+const enters=l=>8+Math.max(0,2100-l.a)/60, leaves=l=>8+(Math.min(l.b,2250)-l.a)/60;
+const crosses=l=>l.b>2100&&l.a<2250;
+const storm=()=>{const d=legs([]),i=d.findIndex(crosses);return {day:i,start:Math.round(enters(d[i]))}};
+const snowy=(l,i)=>{const t=storm();return i+(s.wait?1:0)===t.day&&crosses(l)&&enters(l)<t.start+4&&leaves(l)>t.start};
+const snowTime=()=>{const a=storm().start,b=a+4,half=h=>h<12?'a.m.':'p.m.',n=h=>h%12||12;return `${n(a)}${half(a)===half(b)?'':' '+half(a)} to ${n(b)} ${half(b)}`};
 
 function days(){
   return legs().map((l,i)=>{
     const over=(x,y)=>l.a<y&&l.b>x;
     const named=mountains.filter(m=>over(m[0],m[1])).map(m=>m[2]);
     let w=['var(--ok)','Clear','No precipitation or fog expected.'];
-    if(snowy(l,i)) w=['var(--snow)','Snow in the mountains','Between Gallup and Flagstaff, about 2 to 6 p.m. National Weather Service Winter Weather Advisory.'];
+    if(snowy(l,i)) w=['var(--snow)','Snow in the mountains',`Between Gallup and Flagstaff, about ${snowTime()} National Weather Service Winter Weather Advisory.`];
     else if(i<=3&&over(890,1030)) w=['var(--rain)','Rain','Between Memphis and Little Rock.'];
     else if(i===0&&over(240,500)) w=['var(--fog)','Morning fog','In southwest Virginia until about 10 a.m.'];
     return {...l,w,named,conf:i===0?'High':i<3?'Medium':'Lower'};
@@ -103,7 +108,7 @@ alert:()=>{
 <button data-go="outlook">Back to outlook</button><button class="alt" id="reset">Start the sample over</button>`;
   const canStop=d[i].a<miles['Gallup, NM']&&reach(d[i].a).some(t=>t[0]==='Gallup, NM');
   return `<h1>The forecast changed</h1>
-<div class="alert"><p><b>Snow is now expected on day ${i+1}, ${day(i)}</b></p><p>Between Gallup and Flagstaff, about 2 to 6 p.m.</p><p>National Weather Service Winter Weather Advisory</p></div>
+<div class="alert"><p><b>Snow is now expected on day ${i+1}, ${day(i)}</b></p><p>Between Gallup and Flagstaff, about ${snowTime()}</p><p>National Weather Service Winter Weather Advisory</p></div>
 <p>You decide what to do.</p>
 ${canStop?`<button id="sooner">Stop in Gallup and cross next morning</button><p class="note">This may add a night to your trip.</p>`:''}
 <button class="alt" id="later">Leave a day later</button>
