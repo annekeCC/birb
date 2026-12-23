@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Birb</title>
+<meta name="claude:search" content="Birb is a clickable prototype of a road trip weather planner. Set up a multi-day drive, choose overnight stops, read a day-by-day weather outlook and respond to a forecast alert. All weather shown is made up.">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f4f8fb;--card:#fff;--ink:#14222e;--mute:#526373;--line:#cfdbe5;--blue:#1b5c99;--on:#fff;--ok:#2f7d55;--fog:#7b8792;--rain:#1f78c1;--snow:#8b3fa8;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#101b24;--card:#182733;--ink:#eaf2f8;--mute:#a7b8c7;--line:#2e4456;--blue:#7cbcf5;--on:#0c1a26;--ok:#6fcf9b;--fog:#a3aeb8;--rain:#63b4f0;--snow:#d18ae8}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#101b24;--card:#182733;--ink:#eaf2f8;--mute:#a7b8c7;--line:#2e4456;--blue:#7cbcf5;--on:#0c1a26;--ok:#6fcf9b;--fog:#a3aeb8;--rain:#63b4f0;--snow:#d18ae8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.5 "Atkinson Hyperlegible",Verdana,sans-serif}
+main{max-width:34rem;margin:0 auto;padding:1rem 1.25rem 3rem}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:1rem}
+header b{font-size:1.6rem;color:var(--blue)}
+header span,.note{color:var(--mute);font-size:.9rem}
+h1{font-size:1.5rem;line-height:1.25;margin:1.25rem 0 .75rem}
+h2{font-size:1.15rem;margin:0}
+label{display:block;margin:0 0 1rem;font-weight:700}
+input,select{display:block;width:100%;margin-top:.25rem;padding:.7rem;font:inherit;font-weight:400;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px}
+input[readonly]{color:var(--mute)}
+button{display:block;width:100%;padding:.85rem;margin-top:.75rem;font:inherit;font-weight:700;border:2px solid var(--blue);border-radius:8px;background:var(--blue);color:var(--on);cursor:pointer}
+button.alt{background:transparent;color:var(--blue)}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.day{position:relative;margin-left:.5rem;padding:0 0 1.5rem 1.5rem;border-left:8px solid var(--c)}
+.day::before{content:"";position:absolute;left:-13px;top:.25rem;width:18px;height:18px;border-radius:50%;background:var(--bg);border:4px solid var(--c)}
+.day p{margin:.3rem 0}
+.risk{font-weight:700;color:var(--c)}
+.alert{background:var(--card);border:2px solid var(--snow);border-radius:8px;padding:1rem;margin-bottom:1rem}
+.alert p{margin:.25rem 0}
+</style>
+</head>
+<body>
+<main>
+<header><b>Birb</b><span>Prototype with made-up weather</span></header>
+<div id="view" aria-live="polite"></div>
+</main>
+<script>
+const towns={effingham:['Effingham, IL',340],terre:['Terre Haute, IN',410],columbus:['Columbus, OH',660],wheeling:['Wheeling, WV',785]};
+const s={date:'2026-12-28',hours:7,n1:'effingham',n2:'columbus',wait:false};
+const view=document.getElementById('view');
+const day=i=>{const d=new Date((s.date||'2026-12-28')+'T12:00');d.setDate(d.getDate()+i+(s.wait?1:0));return d.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})};
+const hrs=mi=>Math.round(mi/60*2)/2;
+const options=(keys,sel)=>keys.map(k=>`<option value="${k}" ${k===sel?'selected':''}>${towns[k][0]}</option>`).join('');
+const go=h=>{location.hash===('#'+h)?render():location.hash=h};
+
+function days(){
+  const a=towns[s.n1],b=towns[s.n2];
+  let last;
+  if(s.wait) last=['var(--ok)','Clear','No precipitation or fog expected, including the mountains in Pennsylvania and Maryland.'];
+  else if(s.n2==='wheeling') last=['var(--ok)','Clear while you cross','Cross the mountains in Pennsylvania and Maryland in the morning. Snow is expected there after 2 p.m.; you should be through by about noon.'];
+  else last=['var(--snow)','Snow in the mountains','Mountains in Pennsylvania and Maryland, about 2 to 6 p.m. National Weather Service Winter Weather Advisory.'];
+  return [
+    {from:'Kansas City, MO',to:a[0],mi:a[1],conf:'High',w:['var(--fog)','Morning fog','Near Columbia, MO, until about 10 a.m.']},
+    {from:a[0],to:b[0],mi:b[1]-a[1],conf:'Medium',w:['var(--rain)','Rain','Around Indianapolis in the afternoon.']},
+    {from:b[0],to:'Silver Spring, MD',mi:1065-b[1],conf:'Lower',w:last}
+  ];
+}
+
+const screens={
+setup:()=>`<h1>Plan your drive</h1>
+<form id="f">
+<label>Start<input value="Kansas City, MO" readonly></label>
+<label>Destination<input value="Silver Spring, MD" readonly></label>
+<label>Departure date<input type="date" id="date" value="${s.date}" required></label>
+<label>Driving hours per day<select id="hours">${[6,7,8,9].map(h=>`<option ${h===s.hours?'selected':''}>${h}</option>`).join('')}</select></label>
+<button>Suggest overnight stops</button>
+</form>
+<p class="note">This prototype uses one sample route.</p>`,
+stops:()=>`<h1>Where you’ll stop</h1>
+<label>First night<select id="n1">${options(['effingham','terre'],s.n1)}</select></label>
+<label>Second night<select id="n2">${options(['columbus','wheeling'],s.n2)}</select></label>
+<button data-go="outlook">See the weather</button>
+<button class="alt" data-go="setup">Back to trip details</button>`,
+outlook:()=>`<h1>Your three days</h1>
+${days().map((d,i)=>`<section class="day" style="--c:${d.w[0]}">
+<h2>Day ${i+1}, ${day(i)}</h2>
+<p>${d.from} to ${d.to}<br><span class="note">About ${hrs(d.mi)} hours of driving${hrs(d.mi)>s.hours?`, more than your ${s.hours}`:''}</span></p>
+<p class="risk">${d.w[1]}</p><p>${d.w[2]}</p>
+<p class="note">Forecast confidence: ${d.conf.toLowerCase()}</p></section>`).join('')}
+<button data-go="alert">Show a sample alert</button>
+<button class="alt" data-go="stops">Change stops</button>`,
+alert:()=>{
+  if(s.wait||s.n2==='wheeling') return `<h1>No new alert</h1><p>Your current plan avoids the sample snow.</p>
+<button data-go="outlook">Back to outlook</button><button class="alt" id="reset">Start the sample over</button>`;
+  return `<h1>The forecast changed</h1>
+<div class="alert"><p><b>Snow is now expected on day 3, ${day(2)}</b></p><p>Mountains in Pennsylvania and Maryland, about 2 to 6 p.m.</p><p>National Weather Service Winter Weather Advisory</p></div>
+<p>You decide what to do.</p>
+<button id="sooner">Stop in Wheeling and cross next morning</button>
+<p class="note">Day 2 becomes about ${hrs(785-towns[s.n1][1])} hours of driving.</p>
+<button class="alt" id="later">Leave a day later</button>
+<button class="alt" data-go="outlook">Keep my plan</button>`}
+};
+
+function render(){
+  const name=location.hash.slice(1);
+  view.innerHTML=(screens[name]||screens.setup)();
+  scrollTo(0,0);
+}
+view.addEventListener('submit',e=>{e.preventDefault();s.date=document.getElementById('date').value;s.hours=+document.getElementById('hours').value;s.wait=false;go('stops')});
+view.addEventListener('change',e=>{const id=e.target.id;if(id==='n1'||id==='n2')s[id]=e.target.value;if(id==='date')s.date=e.target.value;if(id==='hours')s.hours=+e.target.value});
+view.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
+  if(t.id==='sooner'){s.n2='wheeling';go('outlook')}
+  else if(t.id==='later'){s.wait=true;go('outlook')}
+  else if(t.id==='reset'){s.n2='columbus';s.wait=false;go('setup')}
+  else if(t.dataset.go)go(t.dataset.go)});
+addEventListener('hashchange',render);
+render();
+</script>
+</body>
+</html>
